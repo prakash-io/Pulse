@@ -11,17 +11,17 @@ import { EmptyState } from '@/components/ui/EmptyState'
 export default function CommunitiesPage() {
   const { user } = useAuth()
   const userId = user?.id || 'guest'
-  const { communities, createCommunity } = useCommunities(userId)
+  const { communities, createCommunity, toggleCommunity } = useCommunities(userId)
 
   const [modalOpen, setModalOpen] = useState(false)
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
 
-    createCommunity({
+    await createCommunity({
       name,
       description,
       creatorId: userId,
@@ -69,8 +69,12 @@ export default function CommunitiesPage() {
 
             <div className="pt-4 border-t border-[#1e1e1e] flex items-center justify-between">
               <span className="text-[11px] font-mono text-[#606060]">{comm.privacy.toUpperCase()}</span>
-              <Button variant="secondary" size="sm">
-                Joined ✓
+              <Button
+                variant={comm.joined ? 'secondary' : 'primary'}
+                size="sm"
+                onClick={() => toggleCommunity(comm.id)}
+              >
+                {comm.joined ? 'Joined ✓' : 'Join Pod'}
               </Button>
             </div>
           </Card>

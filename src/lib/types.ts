@@ -24,6 +24,7 @@ export interface Habit {
   privacy: PrivacyLevel
   tags: string[]
   archived: boolean
+  isDemo?: boolean
   createdAt: string
   updatedAt: string
   order: number
@@ -37,6 +38,7 @@ export interface HabitCompletion {
   value: number
   notes?: string
   mood?: 'great' | 'good' | 'okay' | 'bad' | 'terrible'
+  isDemo?: boolean
   completedAt: string
 }
 
@@ -65,16 +67,19 @@ export interface FocusSession {
   duration: number // planned duration in seconds
   elapsed: number // actual elapsed seconds
   status: 'active' | 'paused' | 'completed' | 'cancelled'
+  isDemo?: boolean
   startedAt: string
   completedAt?: string
 }
 
 export interface Friend {
   id: string
+  peerUserId?: string
   username: string
   displayName: string
   avatarUrl?: string
   status: 'pending_sent' | 'pending_received' | 'accepted' | 'blocked'
+  isDemo?: boolean
 }
 
 export interface Challenge {
@@ -91,6 +96,7 @@ export interface Challenge {
   privacy: PrivacyLevel
   participants: ChallengeParticipant[]
   status: 'upcoming' | 'active' | 'completed'
+  isDemo?: boolean
 }
 
 export interface ChallengeParticipant {
@@ -109,6 +115,7 @@ export interface Achievement {
   description: string
   icon: string
   earnedAt?: string
+  isDemo?: boolean
   category: 'streak' | 'completion' | 'social' | 'challenge' | 'milestone'
 }
 
@@ -121,6 +128,7 @@ export interface ActivityFeedItem {
   type: 'habit_complete' | 'streak_milestone' | 'challenge_complete' | 'friend_joined' | 'achievement'
   message: string
   timestamp: string
+  isDemo?: boolean
   metadata?: Record<string, unknown>
 }
 
@@ -132,4 +140,6 @@ export interface Community {
   creatorId: string
   privacy: 'open' | 'invite_only'
   createdAt: string
+  joined?: boolean
+  isDemo?: boolean
 }

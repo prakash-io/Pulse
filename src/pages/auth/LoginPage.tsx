@@ -1,68 +1,111 @@
-import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '@/lib/auth-context'
+import React, { useState, useEffect } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { AuthRequestError, useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
-import { seedDemoData } from '@/lib/seed-data'
+import { SocialAuthButtons } from '@/components/auth/SocialAuthButtons'
 
 export default function LoginPage() {
-  const { login, signup } = useAuth()
+  const { user, loading: authLoading, providersStatus, login, loginWithGoogle, loginWithGitHub, loginDemo } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [needsVerificationEmail, setNeedsVerificationEmail] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate('/app', { replace: true })
+    }
+  }, [authLoading, user, navigate])
+
+  useEffect(() => {
+    const provider = searchParams.get('oauth_error')
+    const errorCode = searchParams.get('error')
+    const errorDesc = searchParams.get('error_description')
+
+    if (!provider && !errorCode) return
+
+    const label = provider ? `${provider}: ` : ''
+    if (errorCode === 'email_not_found') {
+      setError(
+        `Authentication failed (${label}${errorCode}). GitHub did not share an email address — enable "Account permissions -> Email addresses: Read-only" on the GitHub App or make a verified email public.`
+      )
+    } else if (errorCode === 'account_not_linked' || errorCode === 'email_doesn_t_match') {
+      setError(
+        `Authentication failed (${label}${errorCode}). An account with this email exists under another login method.`
+      )
+    } else if (errorCode === 'unable_to_get_user_info') {
+      setError(
+        `Authentication failed (${label}${errorCode}). Could not exchange the OAuth code or load user profile — verify the provider client secret and callback URL.`
+      )
+    } else if (errorCode === 'invalid_code') {
+      setError(
+        `Authentication failed (${label}${errorCode}). Token exchange with ${provider || 'the OAuth provider'} failed — verify the client secret matches the configured Client ID and callback URL.`
+      )
+    } else if (errorCode === 'state_mismatch' || errorCode === 'state_not_found') {
+      setError(
+        `Authentication failed (${label}${errorCode}). OAuth state cookie expired or was blocked. Please try again.`
+      )
+    } else if (errorCode === 'access_denied') {
+      setError('Sign-in was cancelled or denied.')
+    } else {
+      const details = [provider, errorCode, errorDesc].filter(Boolean).join(': ')
+      setError(`Authentication failed (${details}). Please try again.`)
+    }
+  }, [searchParams])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+    setNeedsVerificationEmail(null)
     setLoading(true)
 
     try {
-      if (!email || !password) {
-        throw new Error('Please enter both email and password.')
+      if (!email.trim() || !password) {
+        throw new Error('Please enter both email/username and password.')
       }
 
-      try {
-        await login(email, password)
-      } catch {
-        // If account does not exist in local demo, auto-create and seed demo data for an effortless seamless experience
-        const username = email.split('@')[0] || 'Member'
-        await signup(email, password, username)
-        const stored = localStorage.getItem('pulse_user')
-        if (stored) {
-          const u = JSON.parse(stored)
-          seedDemoData(u.id)
-        }
-      }
-
+      await login(email, password)
       navigate('/app')
     } catch (err: any) {
-      setError(err.message || 'Login failed')
+      const isUnverified =
+        (err instanceof AuthRequestError &&
+          (err.code === 'EMAIL_NOT_VERIFIED' || err.status === 403)) ||
+        /not verified|verify your email/i.test(String(err?.message || ''))
+      if (isUnverified) {
+        setError('Please verify your email address with the 6-digit OTP before logging in.')
+        setNeedsVerificationEmail(email.trim().includes('@') ? email.trim().toLowerCase() : '')
+      } else {
+        setError(err.message || 'Login failed')
+      }
     } finally {
       setLoading(false)
     }
   }
 
-  const handleQuickDemo = async () => {
+  const handleOAuth = async (fn: () => Promise<void>) => {
+    setError('')
     setLoading(true)
     try {
-      const demoEmail = 'alex@pulse.dev'
-      const demoPass = 'password123'
-      try {
-        await login(demoEmail, demoPass)
-      } catch {
-        await signup(demoEmail, demoPass, 'alex_builder')
-        const stored = localStorage.getItem('pulse_user')
-        if (stored) {
-          const u = JSON.parse(stored)
-          seedDemoData(u.id)
-        }
-      }
+      await fn()
+    } catch (err: any) {
+      setError(err.message || 'OAuth authentication failed')
+      setLoading(false)
+    }
+  }
+
+  const handleQuickDemo = async () => {
+    setError('')
+    setLoading(true)
+    try {
+      await loginDemo()
       navigate('/app')
     } catch (err: any) {
-      setError(err.message)
+      setError(err.message || 'Could not start demo workspace')
     } finally {
       setLoading(false)
     }
@@ -72,7 +115,7 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#080808] flex">
       {/* Left Form Column */}
       <div className="w-full lg:w-1/2 flex flex-col justify-between p-8 sm:p-12 md:p-16 z-10">
-        <Link to="/" className="flex items-center gap-2 group w-fit">
+        <Link to={user ? '/app' : '/'} className="flex items-center gap-2 group w-fit">
           <div className="w-6 h-6 rounded bg-[#171717] border border-[#303030] flex items-center justify-center group-hover:border-[#C7F36B] transition-colors">
             <span className="w-2 h-2 rounded-full bg-[#C7F36B]" />
           </div>
@@ -90,16 +133,45 @@ export default function LoginPage() {
           </div>
 
           {error && (
-            <div className="p-3 mb-6 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-[#FF806B]">
-              {error}
+            <div className="p-3 mb-6 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-[#FF806B] flex flex-col gap-2">
+              <span>{error}</span>
+              {needsVerificationEmail !== null && (
+                <Link
+                  to={
+                    needsVerificationEmail
+                      ? `/signup?verify_email=${encodeURIComponent(needsVerificationEmail)}`
+                      : '/signup'
+                  }
+                  className="text-[#C7F36B] hover:underline font-medium w-fit"
+                >
+                  Verify email with OTP &rarr;
+                </Link>
+              )}
             </div>
           )}
 
+          <div className="mb-6">
+            <SocialAuthButtons
+              onGoogle={() => handleOAuth(loginWithGoogle)}
+              onGitHub={() => handleOAuth(loginWithGitHub)}
+              disabled={loading}
+            />
+          </div>
+
+          <div className="relative mb-6 text-center">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-[#202020]" />
+            </div>
+            <span className="relative bg-[#080808] px-3 text-xs text-[#606060] uppercase font-mono">
+              or continue with email
+            </span>
+          </div>
+
           <form onSubmit={handleSubmit} className="flex flex-col gap-4">
             <Input
-              type="email"
-              label="Email address"
-              placeholder="alex@domain.com"
+              type="text"
+              label="Email or username"
+              placeholder="alex@domain.com or alex_builder"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -119,24 +191,28 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          <div className="relative my-6 text-center">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-[#202020]" />
-            </div>
-            <span className="relative bg-[#080808] px-3 text-xs text-[#606060] uppercase font-mono">
-              or instant access
-            </span>
-          </div>
+          {providersStatus.demoEnabled && (
+            <>
+              <div className="relative my-6 text-center">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-[#202020]" />
+                </div>
+                <span className="relative bg-[#080808] px-3 text-xs text-[#606060] uppercase font-mono">
+                  or instant access
+                </span>
+              </div>
 
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleQuickDemo}
-            loading={loading}
-            className="w-full text-xs font-mono"
-          >
-            One-Click Demo Workspace (Pre-loaded) &rarr;
-          </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleQuickDemo}
+                loading={loading}
+                className="w-full text-xs font-mono"
+              >
+                One-Click Demo Workspace (Pre-loaded) &rarr;
+              </Button>
+            </>
+          )}
 
           <p className="mt-8 text-center text-xs text-[#858585]">
             New to PULSE?{' '}
@@ -146,8 +222,12 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="text-xs text-[#505050] font-mono">
-          PULSE Security Protocol &bull; Zero Password Tracking
+        <div className="text-xs text-[#505050] font-mono flex flex-wrap items-center gap-3">
+          <span>PULSE Security Protocol</span>
+          <span>&bull;</span>
+          <Link to="/privacy" className="hover:text-white">Privacy</Link>
+          <Link to="/terms" className="hover:text-white">Terms</Link>
+          <Link to="/cookies" className="hover:text-white">Cookies</Link>
         </div>
       </div>
 
@@ -171,7 +251,7 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono text-[#606060]">
-          <span>Protected by Row Level Security</span>
+          <span>Protected by Cloudflare D1 Isolation</span>
           <span>&bull;</span>
           <span>Ghost Mode Enabled</span>
         </div>

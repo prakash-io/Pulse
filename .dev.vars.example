@@ -1,0 +1,29 @@
+# Copy to .dev.vars for local development with `wrangler dev`
+# NEVER commit .dev.vars to version control.
+
+# Generate a 32+ char cryptographically random secret:
+# openssl rand -base64 32
+BETTER_AUTH_SECRET="replace-with-a-long-random-secret-at-least-32-chars"
+
+# Base URL where users access the app (in dev with Vite proxy, use http://localhost:5173)
+BETTER_AUTH_URL="http://localhost:5173"
+
+# Preserve One-Click Demo Workspace in local dev (disabled by default in production wrangler.jsonc)
+ALLOW_DEMO_AUTH="true"
+
+# Comma-separated additional trusted origins (optional)
+TRUSTED_ORIGINS="http://localhost:5173,http://localhost:8787"
+
+# Google OAuth (Google Cloud Console -> Credentials -> OAuth 2.0 Client ID)
+# Authorized redirect URI: http://localhost:5173/api/auth/callback/google
+GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_SECRET=""
+
+# GitHub OAuth (GitHub Developer Settings -> OAuth Apps)
+# Authorization callback URL: http://localhost:5173/api/auth/callback/github
+GITHUB_CLIENT_ID=""
+GITHUB_CLIENT_SECRET=""
+
+# Transactional Email OTP delivery via Resend (https://resend.com)
+RESEND_API_KEY=""
+EMAIL_FROM="Pulse Habit <onboarding@resend.dev>"

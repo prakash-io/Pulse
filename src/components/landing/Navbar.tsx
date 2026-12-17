@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '@/lib/auth-context'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
 
 export function Navbar() {
+  const { user } = useAuth()
   const [scrolled, setScrolled] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
@@ -26,7 +28,7 @@ export function Navbar() {
         )}
       >
         {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-2.5 group">
+        <Link to={user ? '/app' : '/'} className="flex items-center gap-2.5 group">
           <div className="w-6 h-6 rounded-md bg-[#1a1a1a] border border-[#303030] flex items-center justify-center group-hover:border-[#C7F36B] transition-colors">
             <span className="w-2 h-2 rounded-full bg-[#C7F36B] shadow-[0_0_8px_#C7F36B]" />
           </div>
@@ -65,16 +67,26 @@ export function Navbar() {
 
         {/* CTA Actions */}
         <div className="hidden md:flex items-center gap-3">
-          <Link to="/login">
-            <button className="text-xs font-medium text-[#858585] hover:text-white px-3 py-1.5 transition-colors cursor-pointer">
-              Log in
-            </button>
-          </Link>
-          <Link to="/signup">
-            <Button variant="primary" size="sm" className="rounded-full text-xs px-5 py-2 h-8 font-semibold">
-              Get started
-            </Button>
-          </Link>
+          {user ? (
+            <Link to="/app">
+              <Button variant="primary" size="sm" className="rounded-full text-xs px-5 py-2 h-8 font-semibold">
+                Dashboard
+              </Button>
+            </Link>
+          ) : (
+            <>
+              <Link to="/login">
+                <button className="text-xs font-medium text-[#858585] hover:text-white px-3 py-1.5 transition-colors cursor-pointer">
+                  Log in
+                </button>
+              </Link>
+              <Link to="/signup">
+                <Button variant="primary" size="sm" className="rounded-full text-xs px-5 py-2 h-8 font-semibold">
+                  Get started
+                </Button>
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile menu button */}
@@ -111,16 +123,26 @@ export function Navbar() {
             Features
           </a>
           <div className="pt-3 border-t border-[#202020] flex gap-2">
-            <Link to="/login" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="secondary" size="sm" className="w-full">
-                Log in
-              </Button>
-            </Link>
-            <Link to="/signup" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
-              <Button variant="primary" size="sm" className="w-full">
-                Get started
-              </Button>
-            </Link>
+            {user ? (
+              <Link to="/app" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
+                <Button variant="primary" size="sm" className="w-full">
+                  Dashboard
+                </Button>
+              </Link>
+            ) : (
+              <>
+                <Link to="/login" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="secondary" size="sm" className="w-full">
+                    Log in
+                  </Button>
+                </Link>
+                <Link to="/signup" className="flex-1" onClick={() => setMobileMenuOpen(false)}>
+                  <Button variant="primary" size="sm" className="w-full">
+                    Get started
+                  </Button>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

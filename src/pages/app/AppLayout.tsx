@@ -1,23 +1,72 @@
 import React, { useState } from 'react'
-import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
+import { Outlet, NavLink, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth-context'
 import { Avatar } from '@/components/ui/Avatar'
 import { cn } from '@/lib/utils'
 
 export default function AppLayout() {
-  const { user, logout } = useAuth()
+  const { user, loading, logout } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
-  // Auto-login fallback if user enters directly
+  // Redirect unauthenticated visitors once session check completes
   React.useEffect(() => {
-    if (!user) {
-      navigate('/login')
+    if (!loading && !user) {
+      navigate('/login', { replace: true })
     }
-  }, [user, navigate])
+  }, [loading, user, navigate])
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[#080808] flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-8 h-8 border-2 border-[#303030] border-t-[#C7F36B] rounded-full animate-spin" />
+          <p className="text-[#858585] text-xs font-mono">Verifying session...</p>
+        </div>
+      </div>
+    )
+  }
 
   if (!user) return null
+
+  const isOnboardingRoute = location.pathname === '/app/onboarding'
+  if (!user.onboarded && !isOnboardingRoute) {
+    return <Navigate to="/app/onboarding" replace />
+  }
+  if (user.onboarded && isOnboardingRoute) {
+    return <Navigate to="/app" replace />
+  }
+
+  if (isOnboardingRoute) {
+    return (
+      <div className="min-h-screen bg-[#080808] text-[#F5F5F2] flex flex-col antialiased">
+        <header className="sticky top-0 z-40 px-5 py-4 bg-[#0a0a0a]/90 backdrop-blur-lg border-b border-[#222222] flex items-center justify-between">
+          <NavLink to="/app/onboarding" className="flex items-center gap-2.5 group">
+            <div className="w-6 h-6 rounded-md bg-[#171717] border border-[#303030] flex items-center justify-center group-hover:border-[#C7F36B] transition-colors">
+              <span className="w-2 h-2 rounded-full bg-[#C7F36B] shadow-[0_0_8px_#C7F36B]" />
+            </div>
+            <span className="font-bold tracking-tight text-base text-[#FFFFFF]">PULSE</span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#1c1c1c] text-[#858585] border border-[#2b2b2b]">
+              SETUP
+            </span>
+          </NavLink>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="text-xs font-mono text-[#858585] hover:text-[#FF806B] px-3 py-1.5 rounded-lg hover:bg-[#171717] transition-colors cursor-pointer"
+          >
+            Save &amp; Log out
+          </button>
+        </header>
+
+        <main className="flex-1 px-4 sm:px-6 pb-12">
+          <Outlet />
+        </main>
+      </div>
+    )
+  }
 
   const navItems = [
     { to: '/app', label: 'Overview', icon: '⚡', exact: true },
@@ -41,7 +90,7 @@ export default function AppLayout() {
       <aside className="hidden md:flex flex-col w-64 h-screen sticky top-0 bg-[#0a0a0a] border-r border-[#222222] p-5 justify-between select-none z-30 shrink-0">
         <div className="flex flex-col gap-6">
           {/* Brand Logo */}
-          <NavLink to="/" className="flex items-center gap-2.5 px-2 py-1 group">
+          <NavLink to={user ? '/app' : '/'} end className="flex items-center gap-2.5 px-2 py-1 group">
             <div className="w-6 h-6 rounded-md bg-[#171717] border border-[#303030] flex items-center justify-center group-hover:border-[#C7F36B] transition-colors">
               <span className="w-2 h-2 rounded-full bg-[#C7F36B] shadow-[0_0_8px_#C7F36B]" />
             </div>
@@ -107,7 +156,7 @@ export default function AppLayout() {
         {/* User Card & Logout */}
         <div className="pt-4 border-t border-[#1c1c1c] flex items-center justify-between">
           <NavLink to="/app/profile" className="flex items-center gap-3 overflow-hidden group">
-            <Avatar name={user.displayName || user.username} size="sm" status="online" />
+            <Avatar name={user.displayName || user.username} src={user.avatarUrl} size="sm" status="online" />
             <div className="flex flex-col text-left truncate">
               <span className="text-xs font-semibold text-[#FFFFFF] truncate group-hover:text-[#C7F36B] transition-colors">
                 {user.displayName || user.username}
@@ -132,7 +181,7 @@ export default function AppLayout() {
 
       {/* ── Mobile Top Header ── */}
       <header className="md:hidden flex items-center justify-between px-5 py-3.5 bg-[#0a0a0a] border-b border-[#222222] sticky top-0 z-40">
-        <NavLink to="/app" className="flex items-center gap-2">
+        <NavLink to={user ? '/app' : '/'} end className="flex items-center gap-2">
           <div className="w-5 h-5 rounded bg-[#171717] border border-[#303030] flex items-center justify-center">
             <span className="w-1.5 h-1.5 rounded-full bg-[#C7F36B]" />
           </div>
@@ -141,7 +190,7 @@ export default function AppLayout() {
 
         <div className="flex items-center gap-3">
           <NavLink to="/app/profile">
-            <Avatar name={user.displayName || user.username} size="xs" status="online" />
+            <Avatar name={user.displayName || user.username} src={user.avatarUrl} size="xs" status="online" />
           </NavLink>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -190,6 +239,26 @@ export default function AppLayout() {
       {/* ── Main Scrollable Content Area ── */}
       <main className="flex-1 overflow-y-auto min-h-screen pb-20 md:pb-8">
         <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+          {user.deletionRequestedAt && location.pathname !== '/app/settings' && (
+            <div
+              role="alert"
+              className="mb-6 p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 flex flex-wrap items-center justify-between gap-3 text-xs text-[#FFB0A3]"
+            >
+              <span>
+                Your account is scheduled for permanent deletion on{' '}
+                <strong className="font-mono">
+                  {user.scheduledPurgeAt ? new Date(user.scheduledPurgeAt).toLocaleDateString() : 'upcoming'}
+                </strong>
+                .
+              </span>
+              <NavLink
+                to="/app/settings"
+                className="text-[#C7F36B] font-medium hover:underline"
+              >
+                Manage or cancel in Settings &rarr;
+              </NavLink>
+            </div>
+          )}
           <Outlet />
         </div>
       </main>

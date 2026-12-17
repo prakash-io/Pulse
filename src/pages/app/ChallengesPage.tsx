@@ -13,10 +13,11 @@ import { Tabs } from '@/components/ui/Tabs'
 export default function ChallengesPage() {
   const { user } = useAuth()
   const userId = user?.id || 'guest'
-  const { challenges, createChallenge } = useChallenges(userId)
+  const { challenges, createChallenge, joinChallenge, logChallengeProgress } = useChallenges(userId)
 
   const [activeTab, setActiveTab] = useState('active')
   const [modalOpen, setModalOpen] = useState(false)
+  const [statusNotice, setStatusNotice] = useState<string | null>(null)
 
   // Create Form State
   const [title, setTitle] = useState('')
@@ -25,14 +26,14 @@ export default function ChallengesPage() {
   const [unit, setUnit] = useState('mins')
   const [targetPerDay, setTargetPerDay] = useState(45)
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) return
 
     const today = new Date()
     const endDate = new Date(today.getTime() + durationDays * 86400000)
 
-    createChallenge({
+    await createChallenge({
       title,
       description,
       habitType: 'duration',
@@ -48,9 +49,9 @@ export default function ChallengesPage() {
           userId,
           username: user?.username || 'you',
           displayName: user?.displayName || 'You',
-          progress: 10,
-          daysCompleted: 1,
-          currentStreak: 1
+          progress: 0,
+          daysCompleted: 0,
+          currentStreak: 0
         }
       ]
     })
@@ -58,6 +59,28 @@ export default function ChallengesPage() {
     setTitle('')
     setDescription('')
     setModalOpen(false)
+  }
+
+  const activeList = challenges.filter((c) => {
+    const myPart = c.participants.find((p) => p.userId === userId)
+    return c.status !== 'completed' && (myPart?.progress ?? 0) < 100
+  })
+
+  const completedList = challenges.filter((c) => {
+    const myPart = c.participants.find((p) => p.userId === userId)
+    return c.status === 'completed' || (myPart?.progress ?? 0) >= 100
+  })
+
+  const displayedChallenges = activeTab === 'active' ? activeList : completedList
+
+  const handleLogProgress = async (challengeId: string) => {
+    const res = await logChallengeProgress(challengeId)
+    if (res.alreadyLoggedToday) {
+      setStatusNotice('Progress already logged for today on this sprint.')
+    } else {
+      setStatusNotice(`Sprint logged! ${res.daysCompleted} days completed (${res.progress}%).`)
+    }
+    setTimeout(() => setStatusNotice(null), 3000)
   }
 
   return (
@@ -79,57 +102,72 @@ export default function ChallengesPage() {
 
       <Tabs
         tabs={[
-          { id: 'active', label: 'Active Sprints', count: challenges.length },
-          { id: 'completed', label: 'Hall of Fame' }
+          { id: 'active', label: 'Active Sprints', count: activeList.length },
+          { id: 'completed', label: 'Hall of Fame', count: completedList.length }
         ]}
         activeTab={activeTab}
         onChange={setActiveTab}
       />
 
+      {statusNotice && (
+        <div className="p-3 rounded-xl bg-[#C7F36B]/15 border border-[#C7F36B]/30 text-xs font-mono text-[#C7F36B]">
+          {statusNotice}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {challenges.map((c) => (
-          <Card key={c.id} className="p-6 bg-[#121212]/90 border-[#262626] flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full bg-[#C7F36B]/15 text-[#C7F36B] font-mono text-xs font-bold border border-[#C7F36B]/30">
-                  {c.durationDays}-DAY SPRINT
-                </span>
+        {displayedChallenges.map((c) => {
+          const isParticipant = c.participants.some((p) => p.userId === userId)
+          return (
+            <Card key={c.id} className="p-6 bg-[#121212]/90 border-[#262626] flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <span className="px-3 py-1 rounded-full bg-[#C7F36B]/15 text-[#C7F36B] font-mono text-xs font-bold border border-[#C7F36B]/30">
+                    {c.durationDays}-DAY SPRINT
+                  </span>
+                  <span className="text-xs font-mono text-[#858585]">
+                    Ends: {c.endDate}
+                  </span>
+                </div>
+
+                <h3 className="text-lg font-bold text-[#FFFFFF] mb-2">{c.title}</h3>
+                <p className="text-xs text-[#858585] leading-relaxed mb-6">{c.description}</p>
+
+                {/* Leaderboard Roster Preview */}
+                <div className="flex flex-col gap-3 pt-2">
+                  <span className="text-xs font-mono uppercase text-[#606060]">Live Leaderboard</span>
+                  {c.participants.map((p, idx) => (
+                    <div key={p.userId} className="flex items-center justify-between text-xs p-2 rounded-lg bg-[#161616]">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[#858585]">#{idx + 1}</span>
+                        <span className="font-semibold text-white">{p.displayName}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono text-[#C7F36B]">{p.currentStreak}d streak</span>
+                        <span className="font-mono text-[#858585]">{p.progress}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-6 pt-4 border-t border-[#1e1e1e] flex justify-between items-center">
                 <span className="text-xs font-mono text-[#858585]">
-                  Ends: {c.endDate}
+                  Target: {c.targetPerDay} {c.unit}/day
                 </span>
+                {isParticipant ? (
+                  <Button variant="primary" size="sm" onClick={() => handleLogProgress(c.id)}>
+                    Log Progress
+                  </Button>
+                ) : (
+                  <Button variant="secondary" size="sm" onClick={() => joinChallenge(c.id)}>
+                    Join Sprint
+                  </Button>
+                )}
               </div>
-
-              <h3 className="text-lg font-bold text-[#FFFFFF] mb-2">{c.title}</h3>
-              <p className="text-xs text-[#858585] leading-relaxed mb-6">{c.description}</p>
-
-              {/* Leaderboard Roster Preview */}
-              <div className="flex flex-col gap-3 pt-2">
-                <span className="text-xs font-mono uppercase text-[#606060]">Live Leaderboard</span>
-                {c.participants.map((p, idx) => (
-                  <div key={p.userId} className="flex items-center justify-between text-xs p-2 rounded-lg bg-[#161616]">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[#858585]">#{idx + 1}</span>
-                      <span className="font-semibold text-white">{p.displayName}</span>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono text-[#C7F36B]">{p.currentStreak}d streak</span>
-                      <span className="font-mono text-[#858585]">{p.progress}%</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-6 pt-4 border-t border-[#1e1e1e] flex justify-between items-center">
-              <span className="text-xs font-mono text-[#858585]">
-                Target: {c.targetPerDay} {c.unit}/day
-              </span>
-              <Button variant="primary" size="sm">
-                Log Progress
-              </Button>
-            </div>
-          </Card>
-        ))}
+            </Card>
+          )
+        })}
       </div>
 
       <Modal

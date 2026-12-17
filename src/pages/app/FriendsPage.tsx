@@ -19,20 +19,24 @@ export default function FriendsPage() {
   const [activeTab, setActiveTab] = useState('feed')
   const [addModalOpen, setAddModalOpen] = useState(false)
   const [searchUsername, setSearchUsername] = useState('')
+  const [friendError, setFriendError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
-  const handleAddFriend = (e: React.FormEvent) => {
+  const handleAddFriend = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!searchUsername.trim()) return
+    setFriendError('')
+    setSubmitting(true)
 
-    addFriend({
-      id: `friend-${Date.now()}`,
-      username: searchUsername.toLowerCase().replace(/\s+/g, '_'),
-      displayName: searchUsername,
-      status: 'accepted' // auto-accept for demo smoothness
-    })
-
-    setSearchUsername('')
-    setAddModalOpen(false)
+    try {
+      await addFriend(searchUsername)
+      setSearchUsername('')
+      setAddModalOpen(false)
+    } catch (err: any) {
+      setFriendError(err.message || 'Unable to connect friend')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -174,11 +178,19 @@ export default function FriendsPage() {
       {/* Add Friend Modal */}
       <Modal
         open={addModalOpen}
-        onClose={() => setAddModalOpen(false)}
+        onClose={() => {
+          setAddModalOpen(false)
+          setFriendError('')
+        }}
         title="Connect Accountability Partner"
-        description="Search by handle or enter a username to link streak visibilities."
+        description="Enter a registered user handle (e.g. alex_builder) to send a connection request."
       >
         <form onSubmit={handleAddFriend} className="flex flex-col gap-4">
+          {friendError && (
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-[#FF806B]">
+              {friendError}
+            </div>
+          )}
           <Input
             label="Peer Username"
             placeholder="e.g. jordan_runner"
@@ -189,11 +201,18 @@ export default function FriendsPage() {
           />
 
           <div className="pt-2 flex justify-end gap-3">
-            <Button type="button" variant="ghost" onClick={() => setAddModalOpen(false)}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setAddModalOpen(false)
+                setFriendError('')
+              }}
+            >
               Cancel
             </Button>
-            <Button type="submit" variant="primary">
-              Send Connection
+            <Button type="submit" variant="primary" loading={submitting}>
+              Send Request
             </Button>
           </div>
         </form>

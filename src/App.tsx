@@ -1,13 +1,19 @@
 import { Routes, Route } from 'react-router-dom'
 import { lazy, Suspense } from 'react'
 import { AuthProvider } from '@/lib/auth-context'
+import { ConsentProvider } from '@/lib/consent-context'
+import { CookieConsentManager } from '@/components/legal/CookieConsent'
 
 // Lazy-loaded routes for code splitting
 const LandingPage = lazy(() => import('@/pages/LandingPage'))
+const PrivacyPolicyPage = lazy(() => import('@/pages/legal/PrivacyPolicyPage'))
+const TermsPage = lazy(() => import('@/pages/legal/TermsPage'))
+const CookiePolicyPage = lazy(() => import('@/pages/legal/CookiePolicyPage'))
 const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
 const SignupPage = lazy(() => import('@/pages/auth/SignupPage'))
 const AppLayout = lazy(() => import('@/pages/app/AppLayout'))
 const Dashboard = lazy(() => import('@/pages/app/Dashboard'))
+const OnboardingPage = lazy(() => import('@/pages/app/OnboardingPage'))
 const HabitsPage = lazy(() => import('@/pages/app/HabitsPage'))
 const CalendarPage = lazy(() => import('@/pages/app/CalendarPage'))
 const AnalyticsPage = lazy(() => import('@/pages/app/AnalyticsPage'))
@@ -32,18 +38,23 @@ function LoadingFallback() {
 export default function App() {
   return (
     <AuthProvider>
-      <Suspense fallback={<LoadingFallback />}>
-        <Routes>
-          {/* Marketing */}
-          <Route path="/" element={<LandingPage />} />
+      <ConsentProvider>
+        <Suspense fallback={<LoadingFallback />}>
+          <Routes>
+            {/* Marketing & Legal */}
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/privacy" element={<PrivacyPolicyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/cookies" element={<CookiePolicyPage />} />
 
-          {/* Auth */}
+            {/* Auth */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/signup" element={<SignupPage />} />
 
           {/* Application */}
           <Route path="/app" element={<AppLayout />}>
             <Route index element={<Dashboard />} />
+            <Route path="onboarding" element={<OnboardingPage />} />
             <Route path="habits" element={<HabitsPage />} />
             <Route path="calendar" element={<CalendarPage />} />
             <Route path="analytics" element={<AnalyticsPage />} />
@@ -55,7 +66,9 @@ export default function App() {
             <Route path="settings" element={<SettingsPage />} />
           </Route>
         </Routes>
-      </Suspense>
+        <CookieConsentManager />
+        </Suspense>
+      </ConsentProvider>
     </AuthProvider>
   )
 }

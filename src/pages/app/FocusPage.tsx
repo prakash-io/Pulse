@@ -18,17 +18,49 @@ export default function FocusPage() {
   const [isRunning, setIsRunning] = useState(false)
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [linkedHabitId, setLinkedHabitId] = useState<string>('')
-  const [sessionTitle, setSessionTitle] = useState('Deep Work Session')
+  const [sessionTitle] = useState('Deep Work Session')
 
-  const timerRef = useRef<any>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const activeSessionIdRef = useRef<string | null>(null)
+  const linkedHabitIdRef = useRef<string>('')
+  const selectedDurationRef = useRef<number>(selectedDuration)
+
+  useEffect(() => {
+    linkedHabitIdRef.current = linkedHabitId
+  }, [linkedHabitId])
+
+  useEffect(() => {
+    selectedDurationRef.current = selectedDuration
+  }, [selectedDuration])
+
+  const finalizeSprint = async () => {
+    setIsRunning(false)
+    const duration = selectedDurationRef.current
+    const elapsedMins = Math.round(duration / 60)
+    const sessionId = activeSessionIdRef.current || activeSessionId
+    const habitId = linkedHabitIdRef.current
+
+    if (sessionId) {
+      await completeSession(sessionId, duration)
+    }
+
+    if (habitId) {
+      const todayStr = new Date().toISOString().split('T')[0]
+      await completeHabit(habitId, todayStr, elapsedMins, `Logged via Focus Sprint: ${sessionTitle}`)
+    }
+
+    setTimeLeft(duration)
+    setActiveSessionId(null)
+    activeSessionIdRef.current = null
+  }
 
   useEffect(() => {
     if (isRunning) {
       timerRef.current = setInterval(() => {
         setTimeLeft((prev) => {
           if (prev <= 1) {
-            clearInterval(timerRef.current!)
-            handleComplete()
+            if (timerRef.current) clearInterval(timerRef.current)
+            void finalizeSprint()
             return 0
           }
           return prev - 1
@@ -42,10 +74,11 @@ export default function FocusPage() {
     }
   }, [isRunning])
 
-  const handleStart = () => {
-    const s = startSession(sessionTitle, selectedDuration, linkedHabitId || undefined)
-    setActiveSessionId(s.id)
+  const handleStart = async () => {
     setIsRunning(true)
+    const s = await startSession(sessionTitle, selectedDuration, linkedHabitId || undefined)
+    setActiveSessionId(s.id)
+    activeSessionIdRef.current = s.id
   }
 
   const handlePause = () => {
@@ -56,24 +89,11 @@ export default function FocusPage() {
     setIsRunning(false)
     setTimeLeft(selectedDuration)
     setActiveSessionId(null)
+    activeSessionIdRef.current = null
   }
 
   const handleComplete = () => {
-    setIsRunning(false)
-    const elapsedMins = Math.round(selectedDuration / 60)
-
-    if (activeSessionId) {
-      completeSession(activeSessionId, selectedDuration)
-    }
-
-    // Automatically log progress if linked to a habit
-    if (linkedHabitId) {
-      const todayStr = new Date().toISOString().split('T')[0]
-      completeHabit(linkedHabitId, todayStr, elapsedMins, `Logged via Focus Sprint: ${sessionTitle}`)
-    }
-
-    setTimeLeft(selectedDuration)
-    setActiveSessionId(null)
+    void finalizeSprint()
   }
 
   const setPreset = (mins: number) => {

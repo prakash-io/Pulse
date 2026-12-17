@@ -19,13 +19,17 @@ export function Toggle({
   className
 }: ToggleProps) {
   return (
-    <div
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      disabled={disabled}
+      onClick={() => !disabled && onChange(!checked)}
       className={cn(
-        'flex items-center justify-between gap-4 cursor-pointer select-none py-1.5',
+        'w-full flex items-center justify-between gap-4 cursor-pointer select-none py-1.5 rounded-xl text-left transition-transform duration-150 active:scale-[0.995]',
         disabled && 'opacity-40 cursor-not-allowed',
         className
       )}
-      onClick={() => !disabled && onChange(!checked)}
     >
       {(label || description) && (
         <div className="flex flex-col text-left">
@@ -35,7 +39,7 @@ export function Toggle({
       )}
       <div
         className={cn(
-          'relative inline-flex h-6 w-11 shrink-0 rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+          'relative inline-flex h-6 w-11 shrink-0 rounded-full border border-transparent transition-colors duration-200 ease-in-out',
           checked ? 'bg-[#C7F36B]' : 'bg-[#252525] border-[#353535]'
         )}
       >
@@ -46,7 +50,7 @@ export function Toggle({
           )}
         />
       </div>
-    </div>
+    </button>
   )
 }
 

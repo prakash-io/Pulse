@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React from 'react'
 import { useAuth } from '@/lib/auth-context'
 import { useHabits, useAchievements, useFocusSessions } from '@/lib/store'
 import { Card } from '@/components/ui/Card'
@@ -11,12 +11,8 @@ export default function ProfilePage() {
   const { user } = useAuth()
   const userId = user?.id || 'guest'
   const { habits, completions, getStreak } = useHabits(userId)
-  const { achievements, initAchievements } = useAchievements(userId)
+  const { achievements } = useAchievements(userId)
   const { sessions } = useFocusSessions(userId)
-
-  useEffect(() => {
-    initAchievements()
-  }, [initAchievements])
 
   const streaks = habits.map((h) => getStreak(h.id))
   const longestStreak = streaks.reduce((max, s) => Math.max(max, s.longest), 0)
@@ -29,6 +25,7 @@ export default function ProfilePage() {
         <div className="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-left">
           <Avatar
             name={user?.displayName || user?.username || 'User'}
+            src={user?.avatarUrl}
             size="xl"
             status="online"
             className="ring-4 ring-[#C7F36B]/20"

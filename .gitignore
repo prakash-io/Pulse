@@ -34,3 +34,10 @@ lerna-debug.log*
 
 # Local agent skills
 .agents/
+
+# Cloudflare Wrangler & local secrets
+.wrangler/
+.dev.vars
+.env.local
+backups/
+backup-*.sql

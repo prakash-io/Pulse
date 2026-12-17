@@ -1,0 +1,40 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "pulse-habit-tracker",
+	"main": "./worker/index.ts",
+	"compatibility_date": "2026-12-02",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 0.1
+		}
+	},
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS",
+		"not_found_handling": "single-page-application",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "pulse-db",
+			"database_id": "f4e1740c-e458-4660-8956-1e3e2994f69e",
+			"migrations_dir": "drizzle/migrations"
+		}
+	],
+	"vars": {
+		"ALLOW_DEMO_AUTH": "false",
+		"BETTER_AUTH_URL": "https://pulse-habit.in"
+	}
+}
