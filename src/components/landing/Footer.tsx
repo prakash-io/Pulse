@@ -51,6 +51,12 @@ export function Footer() {
           <Link to="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
           <Link to="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
           <Link to="/cookies" className="hover:text-white transition-colors">Cookie Policy</Link>
+          <a
+            href="mailto:contact@pulse-habit.in"
+            className="hover:text-white transition-colors break-all"
+          >
+            contact@pulse-habit.in
+          </a>
           <button
             type="button"
             onClick={openPreferences}
@@ -62,8 +68,11 @@ export function Footer() {
       </div>
 
       <div className="max-w-6xl mx-auto pt-6 border-t border-[#141414] flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-[11px] text-[#505050]">
-        <div>&copy; {new Date().getFullYear()} PULSE Habit [Operator Entity Pending Confirmation].</div>
-        <div className="flex items-center gap-6">
+        <div>&copy; {new Date().getFullYear()} PULSE Habit. All rights reserved.</div>
+        <div className="flex flex-wrap items-center justify-center gap-6">
+          <a href="mailto:contact@pulse-habit.in" className="hover:text-white transition-colors">
+            Contact: contact@pulse-habit.in
+          </a>
           <Link to="/privacy" className="hover:text-white transition-colors">Privacy</Link>
           <Link to="/terms" className="hover:text-white transition-colors">Terms</Link>
           <Link to="/cookies" className="hover:text-white transition-colors">Cookies</Link>

@@ -228,6 +228,8 @@ export default function LoginPage() {
           <Link to="/privacy" className="hover:text-white">Privacy</Link>
           <Link to="/terms" className="hover:text-white">Terms</Link>
           <Link to="/cookies" className="hover:text-white">Cookies</Link>
+          <span>&bull;</span>
+          <a href="mailto:contact@pulse-habit.in" className="hover:text-white">contact@pulse-habit.in</a>
         </div>
       </div>
 

@@ -539,7 +539,7 @@ export default function SignupPage() {
           <span>&bull;</span>
           <Link to="/cookies" className="hover:text-white">Cookies</Link>
           <span>&bull;</span>
-          <span>Zero Third-Party Ad Cookies</span>
+          <a href="mailto:contact@pulse-habit.in" className="hover:text-white">contact@pulse-habit.in</a>
         </div>
       </div>
 

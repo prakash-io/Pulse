@@ -98,7 +98,16 @@ export function LegalLayout({
 
       <footer className="border-t border-[#1d1d1d] px-4 sm:px-8 py-6 text-xs text-[#757575]">
         <div className="max-w-4xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <span>PULSE Habit Platform</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>PULSE Habit</span>
+            <span aria-hidden="true">&bull;</span>
+            <a
+              href="mailto:contact@pulse-habit.in"
+              className="text-[#BDBDBD] hover:text-white transition-colors"
+            >
+              Contact: contact@pulse-habit.in
+            </a>
+          </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link to="/privacy" className="hover:text-white">
               Privacy Policy

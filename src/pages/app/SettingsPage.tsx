@@ -1041,6 +1041,16 @@ export default function SettingsPage() {
             {exportMsg && (
               <div className="text-xs font-mono text-[#C7F36B]">{exportMsg}</div>
             )}
+            <p className="text-[11px] text-[#787878]">
+              For account, data, privacy, or security inquiries, contact{' '}
+              <a
+                href="mailto:contact@pulse-habit.in"
+                className="text-[#C7F36B] hover:underline font-mono"
+              >
+                contact@pulse-habit.in
+              </a>
+              .
+            </p>
           </Card>
 
           {/* Danger Zone: Account Deletion */}
