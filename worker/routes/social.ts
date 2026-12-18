@@ -49,6 +49,9 @@ socialRoutes.get('/friends', async (c) => {
 
   const friends = rows
     .map((r) => {
+      // Never expose an active block record's ID or status to the blocked requester
+      if (r.status === 'blocked' && r.addresseeId !== authUser.id) return null
+
       const peerId = r.requesterId === authUser.id ? r.addresseeId : r.requesterId
       const peer = peerMap.get(peerId)
       if (!peer) return null
@@ -206,17 +209,27 @@ socialRoutes.patch('/friends/:id', async (c) => {
   }
 
   const row = existing[0]
+  if (row.requesterId !== authUser.id && row.addresseeId !== authUser.id) {
+    return c.json({ error: 'Friend request not found' }, 404)
+  }
   if (row.addresseeId !== authUser.id) {
     return c.json({ error: 'Only the recipient can accept or reject this request' }, 403)
   }
+  if (row.status === 'blocked') {
+    return c.json(
+      { error: 'Blocked relationships cannot be accepted or modified. Unblock first to reconnect.' },
+      409
+    )
+  }
 
   const now = new Date().toISOString()
+  const alreadyAccepted = row.status === 'accepted'
   await db
     .update(friendships)
     .set({ status: parsed.data.status, updatedAt: now })
-    .where(eq(friendships.id, id))
+    .where(and(eq(friendships.id, id), eq(friendships.addresseeId, authUser.id)))
 
-  if (parsed.data.status === 'accepted') {
+  if (parsed.data.status === 'accepted' && !alreadyAccepted) {
     await Promise.all([
       syncUserAchievements(db, authUser.id),
       syncUserAchievements(db, row.requesterId),
@@ -258,12 +271,34 @@ socialRoutes.delete('/friends/:id', async (c) => {
   const authUser = c.get('authUser')
   const id = c.req.param('id')
 
+  const existing = await db
+    .select()
+    .from(friendships)
+    .where(
+      and(
+        eq(friendships.id, id),
+        or(eq(friendships.requesterId, authUser.id), eq(friendships.addresseeId, authUser.id))
+      )
+    )
+    .limit(1)
+
+  if (existing.length === 0) {
+    return c.json({ error: 'Friendship not found' }, 404)
+  }
+
+  const row = existing[0]
+  if (row.status === 'blocked' && row.addresseeId !== authUser.id) {
+    return c.json({ error: 'Only the user who blocked this connection can remove the block' }, 403)
+  }
+
   const deleted = await db
     .delete(friendships)
     .where(
       and(
         eq(friendships.id, id),
-        or(eq(friendships.requesterId, authUser.id), eq(friendships.addresseeId, authUser.id))
+        row.status === 'blocked'
+          ? eq(friendships.addresseeId, authUser.id)
+          : or(eq(friendships.requesterId, authUser.id), eq(friendships.addresseeId, authUser.id))
       )
     )
     .returning({ id: friendships.id })

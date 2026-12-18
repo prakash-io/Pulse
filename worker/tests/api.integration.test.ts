@@ -2682,4 +2682,223 @@ describe('Pulse Worker + Cloudflare D1 + Better Auth Integration', () => {
     expect(delImmediateRes.status).toBe(200)
     expect((await callApi('/api/profile', { cookie: googleGraceCookie })).status).toBe(401)
   })
+
+  it('prevents social block bypasses, enforces blocker-only unblocking, and preserves multi-user isolation across private & shared resources', async () => {
+    const { cookie: cookieA } = await registerAndVerifyUser({
+      email: 'iso_a@pulse.test',
+      password: 'Password123!',
+      name: 'Iso User A',
+      username: 'iso_user_a',
+      ip: '198.51.100.140',
+    })
+    const { cookie: cookieB } = await registerAndVerifyUser({
+      email: 'iso_b@pulse.test',
+      password: 'Password123!',
+      name: 'Iso User B',
+      username: 'iso_user_b',
+      ip: '198.51.100.141',
+    })
+    const { cookie: cookieC } = await registerAndVerifyUser({
+      email: 'iso_c@pulse.test',
+      password: 'Password123!',
+      name: 'Iso User C',
+      username: 'iso_user_c',
+      ip: '198.51.100.142',
+    })
+
+    const userA = ((await (await callApi('/api/profile', { cookie: cookieA })).json()) as { user: { id: string } }).user
+    const userB = ((await (await callApi('/api/profile', { cookie: cookieB })).json()) as { user: { id: string } }).user
+
+    // 1. User A cannot forge friend request ownership by supplying requesterId/userId/status
+    const forgeRes = await callApi('/api/friends', {
+      method: 'POST',
+      cookie: cookieA,
+      body: { username: 'iso_user_b', requesterId: userB.id, userId: userB.id, status: 'accepted' },
+    })
+    expect(forgeRes.status).toBe(201)
+    const forgedFriend = ((await forgeRes.json()) as { friend: { id: string; status: string; peerUserId: string } }).friend
+    expect(forgedFriend.status).toBe('pending_sent')
+    expect(forgedFriend.peerUserId).toBe(userB.id)
+
+    // 2. Unrelated User C receives 404 on User A/B's friendship row
+    expect(
+      (await callApi(`/api/friends/${forgedFriend.id}`, {
+        method: 'PATCH',
+        cookie: cookieC,
+        body: { status: 'accepted' },
+      })).status
+    ).toBe(404)
+    expect((await callApi(`/api/friends/${forgedFriend.id}`, { method: 'DELETE', cookie: cookieC })).status).toBe(404)
+
+    // 3. User B blocks User A -> User A cannot see block ID, delete block, accept block, or re-request
+    const blockRes = await callApi(`/api/friends/${forgedFriend.id}`, {
+      method: 'PATCH',
+      cookie: cookieB,
+      body: { status: 'blocked' },
+    })
+    expect(blockRes.status).toBe(200)
+
+    const aFriendsWhileBlocked = (await (await callApi('/api/friends', { cookie: cookieA })).json()) as {
+      friends: Array<{ id: string; status: string }>
+    }
+    expect(aFriendsWhileBlocked.friends.some((f) => f.id === forgedFriend.id)).toBe(false)
+
+    // Blocker User B CAN still see the blocked relationship in GET /api/friends
+    const bFriendsWhileBlocked = (await (await callApi('/api/friends', { cookie: cookieB })).json()) as {
+      friends: Array<{ id: string; status: string }>
+    }
+    expect(bFriendsWhileBlocked.friends.some((f) => f.id === forgedFriend.id && f.status === 'blocked')).toBe(true)
+
+    // Blocked User A cannot delete User B's block
+    const blockedDeleteRes = await callApi(`/api/friends/${forgedFriend.id}`, {
+      method: 'DELETE',
+      cookie: cookieA,
+    })
+    expect(blockedDeleteRes.status).toBe(403)
+
+    // Blocked relationship cannot be accepted directly by either User A (403) or User B (409)
+    expect(
+      (await callApi(`/api/friends/${forgedFriend.id}`, {
+        method: 'PATCH',
+        cookie: cookieA,
+        body: { status: 'accepted' },
+      })).status
+    ).toBe(403)
+    expect(
+      (await callApi(`/api/friends/${forgedFriend.id}`, {
+        method: 'PATCH',
+        cookie: cookieB,
+        body: { status: 'accepted' },
+      })).status
+    ).toBe(409)
+
+    // Repeated friend requests from blocked User A remain rejected with 403
+    expect(
+      (await callApi('/api/friends', {
+        method: 'POST',
+        cookie: cookieA,
+        body: { username: 'iso_user_b' },
+      })).status
+    ).toBe(403)
+
+    // 4. Only blocker User B can remove the block, restoring normal friend workflow
+    expect((await callApi(`/api/friends/${forgedFriend.id}`, { method: 'DELETE', cookie: cookieB })).status).toBe(200)
+    const reReqRes = await callApi('/api/friends', {
+      method: 'POST',
+      cookie: cookieA,
+      body: { username: 'iso_user_b' },
+    })
+    expect(reReqRes.status).toBe(201)
+    const newReqId = ((await reReqRes.json()) as { friend: { id: string } }).friend.id
+    expect(
+      (await callApi(`/api/friends/${newReqId}`, {
+        method: 'PATCH',
+        cookie: cookieB,
+        body: { status: 'accepted' },
+      })).status
+    ).toBe(200)
+
+    // 5. Private profile restriction blocks discovery via friend search
+    expect(
+      (await callApi('/api/profile', { method: 'PATCH', cookie: cookieC, body: { profileVisibility: 'private' } })).status
+    ).toBe(200)
+    expect(
+      (await callApi('/api/friends', { method: 'POST', cookie: cookieA, body: { username: 'iso_user_c' } })).status
+    ).toBe(404)
+
+    // 6. Private resources & shared challenge/community boundaries
+    const habitBRes = await callApi('/api/habits', {
+      method: 'POST',
+      cookie: cookieB,
+      body: {
+        userId: userA.id,
+        name: 'ISOLATION_B_HABIT',
+        category: 'productivity',
+        icon: '🔒',
+        accentColor: '#C7F36B',
+        type: 'boolean',
+        targetValue: 1,
+        unit: 'session',
+        frequency: 'daily',
+        selectedDays: [0, 1, 2, 3, 4, 5, 6],
+        timezone: 'UTC',
+        startDate: '2026-12-01',
+        restDays: [],
+        privacy: 'private',
+        tags: [],
+      },
+    })
+    expect(habitBRes.status).toBe(201)
+    const habitB = ((await habitBRes.json()) as { habit: { id: string; userId: string } }).habit
+    expect(habitB.userId).toBe(userB.id)
+
+    expect((await callApi(`/api/habits/${habitB.id}`, { method: 'PATCH', cookie: cookieA, body: { name: 'HACKED' } })).status).toBe(404)
+    expect((await callApi(`/api/habits/${habitB.id}`, { method: 'DELETE', cookie: cookieA })).status).toBe(404)
+    expect(((await (await callApi('/api/habits', { cookie: cookieA })).json()) as { habits: unknown[] }).habits).toHaveLength(0)
+
+    const focusBRes = await callApi('/api/focus', {
+      method: 'POST',
+      cookie: cookieB,
+      body: { title: 'Private Focus B', duration: 600, habitId: habitB.id },
+    })
+    expect(focusBRes.status).toBe(201)
+    const focusBId = ((await focusBRes.json()) as { session: { id: string } }).session.id
+    expect((await callApi('/api/focus', { cookie: cookieA, body: undefined })).status).toBe(200)
+    expect(((await (await callApi('/api/focus', { cookie: cookieA })).json()) as { sessions: unknown[] }).sessions).toHaveLength(0)
+    expect((await callApi(`/api/focus/${focusBId}`, { method: 'PATCH', cookie: cookieA, body: { elapsed: 500 } })).status).toBe(404)
+    expect((await callApi(`/api/focus/${focusBId}`, { method: 'DELETE', cookie: cookieA })).status).toBe(404)
+
+    // Private challenge vs Public challenge permissions
+    const privChal = ((await (await callApi('/api/challenges', {
+      method: 'POST',
+      cookie: cookieB,
+      body: {
+        title: 'Private Sprint B',
+        description: 'Only B',
+        habitType: 'boolean',
+        targetPerDay: 1,
+        unit: 'done',
+        durationDays: 7,
+        startDate: '2026-12-01',
+        endDate: '2026-12-07',
+        privacy: 'private',
+      },
+    })).json()) as { challenge: { id: string } }).challenge
+    const pubChal = ((await (await callApi('/api/challenges', {
+      method: 'POST',
+      cookie: cookieB,
+      body: {
+        title: 'Public Sprint B',
+        description: 'Shared open',
+        habitType: 'boolean',
+        targetPerDay: 1,
+        unit: 'done',
+        durationDays: 7,
+        startDate: '2026-12-01',
+        endDate: '2026-12-07',
+        privacy: 'public',
+      },
+    })).json()) as { challenge: { id: string } }).challenge
+
+    expect((await callApi(`/api/challenges/${privChal.id}/join`, { method: 'POST', cookie: cookieA })).status).toBe(403)
+    expect((await callApi(`/api/challenges/${pubChal.id}/join`, { method: 'POST', cookie: cookieA })).status).toBe(200)
+    // Participant A cannot delete B's public challenge
+    expect((await callApi(`/api/challenges/${pubChal.id}`, { method: 'DELETE', cookie: cookieA })).status).toBe(404)
+
+    // Invite-only community vs Open community permissions
+    const privComm = ((await (await callApi('/api/communities', {
+      method: 'POST',
+      cookie: cookieB,
+      body: { name: 'Private Guild B', description: 'Closed', privacy: 'invite_only' },
+    })).json()) as { community: { id: string } }).community
+    const openComm = ((await (await callApi('/api/communities', {
+      method: 'POST',
+      cookie: cookieB,
+      body: { name: 'Open Guild B', description: 'Open', privacy: 'open' },
+    })).json()) as { community: { id: string } }).community
+
+    expect((await callApi(`/api/communities/${privComm.id}/toggle`, { method: 'POST', cookie: cookieA })).status).toBe(403)
+    expect((await callApi(`/api/communities/${openComm.id}/toggle`, { method: 'POST', cookie: cookieA })).status).toBe(200)
+    expect((await callApi(`/api/communities/${openComm.id}`, { method: 'DELETE', cookie: cookieA })).status).toBe(404)
+  })
 })
